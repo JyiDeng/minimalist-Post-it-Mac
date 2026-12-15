@@ -40,8 +40,19 @@
     NSTextField *percent;
     BOOL testing;
 }
+- (NSInteger)hourAt:(NSDate*)date {
+    NSCalendar *calendar=[NSCalendar currentCalendar];
+    calendar.timeZone=[prefs boolForKey:@"useBeijing"] ?
+        [NSTimeZone timeZoneWithName:@"Asia/Shanghai"] : NSTimeZone.localTimeZone;
+    return [calendar component:NSCalendarUnitHour fromDate:date];
+}
+- (void)setClockMode:(NSMenuItem*)item {
+    [prefs setBool:item.tag==1 forKey:@"useBeijing"];
+    [self tick:nil];
+    [self menu];
+}
 - (void)tick:(id)sender {
-    NSInteger index=activityAt([NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:NSDate.date]);
+    NSInteger index=activityAt([self hourAt:NSDate.date]);
     if(sprite.index!=index){
         sprite.index=index;
         sprite.needsDisplay=YES;
@@ -193,6 +204,17 @@
         entry.state=![prefs boolForKey:key];
     }
     [m addItem:NSMenuItem.separatorItem];
+    BOOL beijing=[prefs boolForKey:@"useBeijing"];
+    NSMenuItem *clockItem=add(beijing?@"作息时间（北京时间）":@"作息时间（本机时间）",NULL);
+    NSMenu *clockMenu=[[NSMenu alloc] initWithTitle:@"作息时间"];
+    clockItem.submenu=clockMenu;
+    for(NSInteger mode=0;mode<=1;mode++){
+        NSMenuItem *option=[clockMenu addItemWithTitle:mode?@"北京时间":@"本机时间" action:@selector(setClockMode:) keyEquivalent:@""];
+        option.target=self;
+        option.tag=mode;
+        option.state=mode==beijing;
+    }
+    [m addItem:NSMenuItem.separatorItem];
     add(@"新建便签…",@selector(edit:)).tag=-1;
     if(current>=0 && ![prefs boolForKey:@"hideNote"]){
         add(@"编辑当前便签…",@selector(edit:)).tag=current;
@@ -242,6 +264,13 @@
     [self show]; [self placePet]; [self menu];
     if(testing){
         assert(sprite.sheet.isValid);
+        NSMenuItem *choice=[NSMenuItem new];
+        choice.tag=1; [self setClockMode:choice];
+        NSDate *utc=[NSDate dateWithTimeIntervalSince1970:1735689600];
+        assert([self hourAt:utc]==8);
+        assert([self hourAt:[utc dateByAddingTimeInterval:16*3600]]==0);
+        choice.tag=0; [self setClockMode:choice];
+        assert([self hourAt:utc]==[NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:utc]);
         NSImage *preview=[[NSImage alloc]initWithSize:NSMakeSize(588,720)];
         [preview lockFocus];
         for(int i=0;i<12;i++){
